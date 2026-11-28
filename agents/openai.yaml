@@ -1,0 +1,4 @@
+interface:
+  display_name: "Concept Map Webapp Builder"
+  short_description: "Analyze concept sets and build interactive maps"
+  default_prompt: "Use $concept-map-webapp-builder to analyze these concepts and build an interactive React/Tailwind relationship map."
