@@ -1,0 +1,27 @@
+{
+  "commit": "3d0a545c42a0293e055208c901d6181429daddd4",
+  "provenance": "source_read",
+  "nodes": [
+    ["entry", "scenario", "入口", "命令行入口", "解析 codeboarding full --local 的参数，并交给对应子命令。", "像办事大厅的叫号机。参数决定去哪一个窗口。", "main 建解析器，_dispatch 将 full 交给 full_analysis。", "入口或参数解析失败，分析流程尚未开始。", "pyproject.toml#L119-L121"],
+    ["local", "topic", "本地分支", "校验和准备本地任务", "校验参数，解析源码及输出目录，初始化运行环境。", "像受理窗口核对材料位置并准备案卷。", "run_from_args 选择 _run_local。后者把 run_full 装进流程回调。", "环境初始化因模型配置失败时，命令先退出。", "codeboarding_cli/commands/full_analysis.py#L84-L127"],
+    ["workflow", "topic", "事务边界", "全量工作流", "run_full 建生成器，保存旧 analysis.json 的快照，然后调用生成器。", "像修订前给原档案留一份备份。", "生成失败时还原原 JSON。原来没有 JSON 时移除本轮留下的文件。", "失败要能从生成器抛出，回滚才能生效。", "codeboarding_workflows/analysis.py#L73-L99"],
+    ["generate", "topic", "核心分析", "生成架构图", "generate_analysis 组织静态分析和语义补充，最后落盘。", "像先量房，再给不同区域命名，最后制成可查的图。", "未准备时先做静态分析和聚类，再构建根范围、补语义并扩展子组件。", "直接影响 run_full 和工作流的全量分支。", "diagram_analysis/diagram_generator.py#L1383-L1417"],
+    ["save", "topic", "数据产物", "写出分析文件", "保存统一 analysis.json，并按条件持久化覆盖率、静态缓存和指纹。", "像把主图归档，再附上清单和版本校验单。", "finalize_and_save 返回解析后的 Path。全量调用默认保留旁产物。", "只改变返回值和实际搬走文件，是两种影响范围不同的改动。", "diagram_analysis/diagram_generator.py#L1527-L1579"],
+    ["render", "topic", "可选导出", "渲染文档", "本地命令从约定路径读取 JSON。Action 可把工作流返回路径交给渲染器。", "像同一份档案可按需要打印成不同格式。", "本地 _dispatch 仅在要求渲染且找到固定文件时执行。", "输出搬走时，本地渲染可能跳过。Action 使用的是传回的路径。", "codeboarding_cli/main.py#L93-L112"],
+    ["fallback", "topic", "全量回退", "增量与 Action", "终端增量可转入 run_full。Action 在基线缺失、不可读或没有组件时走全量。", "像当天的补丁单无法使用时重做底图。", "Action 经 run_incremental_workflow。普通增量 CLI 是否回退由其入口处理。", "这些全量分支共享核心方法。正常增量走另一个方法。", "codeboarding_workflows/analysis.py#L225-L289"]
+  ],
+  "edges": [
+    ["choose-local", "entry", "local", "分发到本地子命令", "full 的 run_from_args 检查 local 参数后走本地分支。", "静态源码 · full_analysis.py 第 84 行", "codeboarding_cli/commands/full_analysis.py#L84-L90"],
+    ["start-full", "local", "workflow", "按输出路径建任务", "本地流程回调将源码位置和产物目录交给 run_full。", "静态源码 · full_analysis.py 第 107 行", "codeboarding_cli/commands/full_analysis.py#L107-L124"],
+    ["run-generator", "workflow", "generate", "快照后调用生成器", "将异常交给事务边界回滚。", "静态源码 · analysis.py 第 93 行", "codeboarding_workflows/analysis.py#L93-L99"],
+    ["route-fallback", "fallback", "generate", "无可用基线时全量生成", "Action 通过工作流加载基线，缺失或空基线在工作流内全量生成。", "静态源码 · analysis.py 第 268 行", "codeboarding_workflows/analysis.py#L268-L289"],
+    ["save-json", "generate", "save", "保存统一架构数据", "生成器调用 finalize_and_save 并返回最终 Path。", "静态源码 · diagram_generator.py 第 1415 行", "diagram_analysis/diagram_generator.py#L1413-L1417"],
+    ["consume-json", "save", "render", "读取已有 JSON 导出", "本地 CLI 可在分析完成后重找约定位置的 JSON。", "静态源码 · main.py 第 102 行", "codeboarding_cli/main.py#L102-L111"],
+    ["consume-return", "fallback", "render", "Action 传出返回路径", "Action 把工作流返回的 analysis_path 交给请求的文档导出方法。", "静态源码 · github_action.py 第 137 行", "codeboarding_cli/github_action.py#L137-L147"]
+  ],
+  "ranks": [["entry", "fallback"], ["local", "render"], ["workflow", "save"], ["generate"]],
+  "views": {
+    "global": ["entry", "local", "workflow", "generate", "save", "render", "fallback"],
+    "workflow": ["workflow", "generate", "save", "render", "fallback"]
+  }
+}

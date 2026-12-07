@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>架构决策评审</title>
+<style>
+:root { color-scheme: light; font: 16px/1.6 system-ui, "Microsoft YaHei", sans-serif; color: #202b31; background: #f5f7f6 }
+body { margin: 0 }
+main { max-width: 1040px; margin: auto; padding: 2.25rem clamp(1rem,4vw,3rem) 4rem; overflow-wrap: anywhere }
+header { padding: 0 0 1.15rem; border-bottom: 1px solid #c7d3cf }
+h1 { margin: .5rem 0 .65rem; font-size: clamp(1.75rem,5vw,2.6rem); line-height: 1.23; letter-spacing: -.035em }
+h2 { margin: 1.65rem 0 .75rem; font-size: 1.25rem }
+h3 { margin: 0 0 .45rem; font-size: 1.1rem }
+p { margin: .6rem 0 }
+a { color: #00664d; text-underline-offset: .2em }
+a:hover { color: #004834 }
+ul { padding-inline-start: 1.35rem }
+.muted { color: #495b60 }
+.meta { font: .85rem/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere }
+.imported { white-space: pre-wrap; overflow-wrap: anywhere }
+.choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 1rem }
+article, details, form { background: #fff; border: 1px solid #cdd8d3; border-radius: 10px; padding: 1rem }
+article { border-top: 3px solid #407a68 }
+dl { margin: 1rem 0 .5rem }
+dt { font-size: .88rem; font-weight: 700 }
+dd { margin: 0 0 .55rem }
+details { margin: .6rem 0 }
+summary { font-weight: 650; cursor: pointer }
+.requirement p { margin: .45rem 0 }
+.status { border-left: 4px solid #00765b; padding: .75rem 1rem; background: #eaf6ee }
+.status[data-blocked="true"] { border-color: #a13520; background: #fff0e9; color: #702818 }
+form { display: grid; grid-template-columns: minmax(0,1fr); gap: .75rem }
+label { display: grid; grid-template-columns: minmax(0,1fr); gap: .2rem; font-weight: 650 }
+input, textarea, select, button { box-sizing: border-box; font: inherit; border: 1px solid #788b88; border-radius: 6px; padding: .55rem .7rem }
+input, textarea, select { width: 100%; min-width: 0 }
+textarea { resize: vertical }
+button { justify-self: start; color: white; background: #00664d; border-color: #00664d; font-weight: 650; cursor: pointer }
+button:disabled { color: #455652; background: #e2e9e6; border-color: #c0cbc7; cursor: default }
+:focus-visible { outline: 3px solid #b54a18; outline-offset: 2px }
+code { overflow-wrap: anywhere }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="meta muted" id="version"></div>
+    <h1 id="question"></h1>
+    <p id="context"></p>
+  </header>
+  <h2>方案比较</h2>
+  <div class="choices" id="choices"></div>
+  <h2>源码与验收</h2>
+  <details open><summary>固定提交的源码证据</summary><ul id="sources"></ul></details>
+  <div id="requirements"></div>
+  <details><summary>文件范围与排除项</summary><div id="scope"></div></details>
+  <details id="grower" hidden><summary>Arch-Grower 的节点与上下游契约</summary><div id="contracts"></div></details>
+  <h2>确认与交接</h2>
+  <div class="status" id="status"></div>
+  <ul id="issues"></ul>
+  <form id="decision">
+    <label>选择方案<select name="option" id="option" required></select></label>
+    <label>评审人<input name="reviewer" placeholder="姓名或称呼" required></label>
+    <label>选择理由<textarea name="reason" rows="3" required></textarea></label>
+    <button id="save" type="submit">下载选择记录</button>
+    <p class="muted">记录绑定当前评审输入。将下载的 JSON 与本页对应的决策文件交给工作台导出。</p>
+    <div id="feedback" role="status" aria-live="polite"></div>
+  </form>
+</main>
+<script type="application/json" id="case-data">__CASE_DATA__</script>
+<script>
+"use strict";
+const data = JSON.parse(document.querySelector("#case-data").textContent);
+const select = document.querySelector("#option");
+const put = (parent, tag, value) => {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  parent.append(element);
+  return element;
+};
+const at = id => document.getElementById(id);
+const list = (parent, items) => {
+  const ul = put(parent, "ul", "");
+  items.forEach(item => put(ul, "li", item));
+};
+at("question").textContent = data.question;
+at("context").textContent = data.context;
+at("version").textContent = data.id + " · 源码 " + data.source.commit.slice(0, 12);
+document.title = data.question + " · 架构决策评审";
+const placeholder = put(select, "option", "请选择");
+placeholder.value = "";
+placeholder.disabled = true;
+placeholder.selected = true;
+for (const choice of data.options) {
+  const card = put(at("choices"), "article", "");
+  put(card, "h3", choice.title);
+  put(card, "p", choice.summary);
+  const comparison = put(card, "dl", "");
+  for (const criterion of data.criteria) {
+    put(comparison, "dt", criterion.label);
+    put(comparison, "dd", choice.tradeoffs[criterion.id]);
+  }
+  put(comparison, "dt", "回滚");
+  put(comparison, "dd", choice.rollback);
+  const detail = put(card, "details", "");
+  put(detail, "summary", "计划任务");
+  list(detail, choice.tasks.map(task => task.title + " · " + task.files.join("、")));
+  put(select, "option", choice.title).value = choice.id;
+}
+for (const evidence of data.evidence) {
+  const item = put(at("sources"), "li", "");
+  put(item, "p", evidence.claim);
+  const link = put(item, "a", evidence.path + " · " + evidence.start + "–" + evidence.end);
+  link.href = evidence.url;
+  link.rel = "noreferrer";
+  link.target = "_blank";
+}
+for (const requirement of data.requirements) {
+  const card = put(at("requirements"), "details", "");
+  card.className = "requirement";
+  put(card, "summary", requirement.id.toUpperCase() + " · " + requirement.title);
+  put(card, "p", "当 " + requirement.when);
+  put(card, "p", "应 " + requirement.then);
+  put(card, "p", "怎么测 · " + requirement.test);
+}
+put(at("scope"), "h3", "允许修改的文件");
+list(at("scope"), data.scope);
+put(at("scope"), "h3", "本次排除");
+list(at("scope"), data.out_of_scope);
+if (data.arch_grower) {
+  const task = data.arch_grower.task;
+  at("grower").hidden = false;
+  put(at("contracts"), "h3", task.target_node.label);
+  put(at("contracts"), "p", task.target_node.spec || "").className = "imported";
+  list(at("contracts"), [...task.input_contracts, ...task.output_contracts]
+    .map(edge => edge.from + " → " + edge.to + " · " + edge.contract));
+  const archived = [...(task.global_facts || []), ...(task.node_facts || []), ...(task.graveyard || []),
+    ...data.arch_grower.issues.filter(issue => issue.status === "resolved" && issue.resolution)
+      .map(issue => issue.id + " · " + issue.resolution)];
+  if (archived.length) {
+    put(at("contracts"), "h3", "事实、废弃方案与已关闭事项");
+    list(at("contracts"), archived);
+    at("contracts").classList.add("imported");
+  }
+}
+const blocked = data.blockers.length > 0;
+at("status").dataset.blocked = String(blocked);
+at("status").textContent = blocked ? "暂缓交接。还有 " + data.blockers.length + " 项必须处理。" : "可以确认此版本的方案。";
+for (const issue of [...(data.issues || []), ...(data.arch_grower?.issues || [])]) {
+  if (issue.status === "open") {
+    put(at("issues"), "li", issue.id + " · " + (issue.blocking ? "阻塞" : "待调查") + " · " + issue.owner + " · " + issue.question);
+  }
+}
+at("save").disabled = blocked;
+at("decision").addEventListener("submit", event => {
+  event.preventDefault();
+  if (blocked) return;
+  const form = new FormData(event.currentTarget);
+  const option = form.get("option");
+  const reviewer = String(form.get("reviewer")).trim();
+  const reason = String(form.get("reason")).trim();
+  if (!data.options.some(row => row.id === option) || !reviewer || !reason) {
+    at("feedback").textContent = "请选择方案，并填写评审人和选择理由。";
+    return;
+  }
+  const record = {
+    schema: "architecture-choice.v1", case_id: data.id, fingerprint: data.fingerprint,
+    option, reviewer, reason, recorded_at: new Date().toISOString()
+  };
+  const uri = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], {type: "application/json"}));
+  const link = document.createElement("a");
+  link.href = uri;
+  link.download = data.id + "-approval.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(uri), 2000);
+  at("feedback").textContent = "已发起下载。导出时将重新校验输入版本和阻塞项。";
+});
+</script>
+</body>
+</html>

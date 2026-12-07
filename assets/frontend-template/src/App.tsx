@@ -17,12 +17,14 @@ import clsx from 'clsx';
 import { Download, EyeOff, Network, RotateCcw, Search, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import codeboarding from './examples/codeboarding.json';
 
 type ConceptData = {
   title: string;
   layer: string;
   summary: string;
   examples: string[];
+  sourceUrl?: string;
   active?: boolean;
   dimmed?: boolean;
   connected?: boolean;
@@ -41,15 +43,20 @@ type WorkbenchState = {
   hiddenNodeIdsByView: Partial<Record<ViewId, string[]>>;
 };
 
-const workbenchStateKey = 'concept-map-webapp-builder:v3:workbench-state';
+const isCodeBoardingExample = new URLSearchParams(window.location.search).get('example') === 'codeboarding';
+const sourceRoot = `https://github.com/CodeBoarding/CodeBoarding/blob/${codeboarding.commit}/`;
+const workbenchStateKey = isCodeBoardingExample
+  ? `concept-map-webapp-builder:v3:codeboarding:${codeboarding.commit}`
+  : 'concept-map-webapp-builder:v3:workbench-state';
 const nodeBox = { width: 280, height: 190, gap: 72 };
+const noHiddenNodes: string[] = [];
 
 const views: Array<{ id: ViewId; label: string; description: string }> = [
   { id: 'global', label: '全局图', description: '所有节点共享的默认空间。' },
   { id: 'workflow', label: '流程图', description: '示例独立视图，可保存自己的节点位置。' },
 ];
 
-const viewNodeIds: Record<ViewId, string[]> = {
+const viewNodeIds: Record<ViewId, string[]> = isCodeBoardingExample ? codeboarding.views : {
   global: ['human-intent', 'agent', 'tool'],
   workflow: ['human-intent', 'agent', 'tool'],
 };
@@ -65,13 +72,28 @@ const layerColors: Record<string, string> = {
   基础设施: '#64748b',
 };
 
-const initialNodes: ConceptNode[] = [
+const examplePositions = new Map(codeboarding.ranks.flatMap((ids, rank) =>
+  ids.map((id, row) => [id, { x: rank * 410, y: row * 332 }] as const),
+));
+const initialNodes: ConceptNode[] = isCodeBoardingExample ? codeboarding.nodes.map(
+  ([id, , layer, title, summary, analogy, behavior, impact, anchor]) => {
+    const { x, y } = examplePositions.get(id)!;
+    const item = node(id, x, y, layer, title, summary, [analogy, behavior, impact]);
+    return { ...item, data: { ...item.data, sourceUrl: sourceRoot + anchor } };
+  },
+) : [
   node('human-intent', 0, 0, '实践', '人类意图', '把这组示例数据替换成用户提供的图谱对象。', ['目标', '约束', '反馈']),
   node('agent', 420, 180, '智能体', '智能体', '负责规划、使用工具，并根据反馈迭代的执行者。', ['规划者', '编码者', '审阅者']),
   node('tool', 840, 360, '执行', '工具', '智能体可以调用的观察或执行能力。', ['浏览器', '脚本', 'API']),
 ];
 
-const initialEdges: Edge[] = [
+const initialEdges: Edge[] = isCodeBoardingExample ? codeboarding.edges.map(
+  ([id, source, target, label, explanation, basis, anchor]) => ({
+    ...edge(source, target, label),
+    id,
+    data: { explanation, basis, sourceUrl: sourceRoot + anchor },
+  }),
+) : [
   edge('human-intent', 'agent', '委托目标'),
   edge('agent', 'tool', '通过工具执行'),
 ];
@@ -283,17 +305,19 @@ export default function App() {
   const [nodes, setNodes, onNodesChange] = useNodesState(buildNodesFromState(workbenchState, viewId, layoutScope));
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
   const [selectedId, setSelectedId] = useState(initialNodes[0].id);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [focusMode, setFocusMode] = useState(true);
   const [hovered, setHovered] = useState<{ x: number; y: number; id: string } | null>(null);
 
-  const hiddenIds = workbenchState.hiddenNodeIdsByView[viewId] ?? [];
+  const hiddenIds = workbenchState.hiddenNodeIdsByView[viewId] ?? noHiddenNodes;
   const viewIds = useMemo(() => new Set(viewNodeIds[viewId]), [viewId]);
   const visibleNodes = useMemo(() => nodes.filter((node) => viewIds.has(node.id) && !hiddenIds.includes(node.id)), [hiddenIds, nodes, viewIds]);
   const visibleNodeIds = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes]);
   const visibleEdges = useMemo(() => edges.filter((edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target)), [edges, visibleNodeIds]);
   const byId = useMemo(() => new Map(initialNodes.map((node) => [node.id, node.data])), []);
   const selected = byId.get(selectedId) ?? initialNodes[0].data;
+  const selectedEvidenceEdge = visibleEdges.find((edge) => edge.id === selectedEdgeId);
 
   const updateWorkbenchState = useCallback((updater: (state: WorkbenchState) => WorkbenchState) => {
     setWorkbenchState((current) => {
@@ -309,12 +333,14 @@ export default function App() {
 
   const connectedIds = useMemo(() => {
     const ids = new Set<string>([selectedId]);
-    visibleEdges.forEach((item) => {
+    initialEdges.forEach((item) => {
+      if (!viewIds.has(item.source) || !viewIds.has(item.target)
+        || hiddenIds.includes(item.source) || hiddenIds.includes(item.target)) return;
       if (item.source === selectedId) ids.add(item.target);
       if (item.target === selectedId) ids.add(item.source);
     });
     return ids;
-  }, [selectedId, visibleEdges]);
+  }, [hiddenIds, selectedId, viewIds]);
 
   useEffect(() => {
     const q = query.trim().toLowerCase();
@@ -381,8 +407,10 @@ export default function App() {
         <div className="absolute left-4 right-4 top-4 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
           <Network size={20} />
           <div>
-            <h1 className="text-base font-black">概念关系图</h1>
-            <p className="text-xs font-semibold text-slate-500">保存全局位置、视图位置，并可隐藏多余节点。</p>
+            <h1 className="text-base font-black">{isCodeBoardingExample ? 'CodeBoarding 全量分析' : '概念关系图'}</h1>
+            <a className="text-xs font-semibold text-blue-700 underline" href={isCodeBoardingExample ? '?' : '?example=codeboarding'}>
+              {isCodeBoardingExample ? '返回图谱模板' : '查看代码架构样例'}
+            </a>
           </div>
           <select value={viewId} onChange={(event) => setViewId(event.target.value as ViewId)} className="h-9 rounded-md border border-slate-200 bg-slate-50 px-3 text-sm font-black outline-none">{views.map((view) => <option key={view.id} value={view.id}>{view.label}</option>)}</select>
           <select value={layoutScope} onChange={(event) => setLayoutScope(event.target.value as LayoutScope)} className="h-9 rounded-md border border-slate-200 bg-slate-50 px-3 text-sm font-black outline-none"><option value="global">保存到全局位置</option><option value="view">保存到独立视图位置</option></select>
@@ -394,7 +422,12 @@ export default function App() {
           <button type="button" onClick={resetLayout} className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 px-3 text-xs font-black text-slate-600"><RotateCcw size={14} />重置布局</button>
           <button type="button" onClick={downloadCurrentViewImage} className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 px-3 text-xs font-black text-slate-600"><Download size={14} />保存 PNG</button>
         </div>
-        <ReactFlow nodes={visibleNodes} edges={visibleEdges} nodeTypes={nodeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onNodeClick={(_, node) => setSelectedId(node.id)} onNodeMouseEnter={(event, node) => setHovered({ x: event.clientX, y: event.clientY, id: node.id })} onNodeMouseMove={(event, node) => setHovered({ x: event.clientX, y: event.clientY, id: node.id })} onNodeMouseLeave={() => setHovered(null)} onNodeDragStop={handleNodeDragStop} onPaneClick={() => setHovered(null)} fitView minZoom={0.2} maxZoom={1.8} nodesDraggable panOnDrag zoomOnScroll>
+        <ReactFlow nodes={visibleNodes} edges={visibleEdges} nodeTypes={nodeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
+          onNodeClick={(_, node) => { setSelectedId(node.id); setSelectedEdgeId(null); }}
+          onEdgeClick={isCodeBoardingExample ? (_, edge) => setSelectedEdgeId(edge.id) : undefined}
+          onNodeMouseEnter={(event, node) => setHovered({ x: event.clientX, y: event.clientY, id: node.id })} onNodeMouseMove={(event, node) => setHovered({ x: event.clientX, y: event.clientY, id: node.id })} onNodeMouseLeave={() => setHovered(null)} onNodeDragStop={handleNodeDragStop}
+          onPaneClick={() => { setHovered(null); setSelectedEdgeId(null); }}
+          fitView minZoom={0.2} maxZoom={1.8} nodesDraggable panOnDrag zoomOnScroll>
           <Background />
           <Controls />
           <MiniMap pannable zoomable />
@@ -402,7 +435,16 @@ export default function App() {
         <TooltipPortal hovered={hovered} concept={hoveredConcept} />
       </main>
       <aside className="overflow-y-auto border-l border-slate-200 bg-white p-5">
+        {selectedEvidenceEdge?.data && (
+          <section className="mb-5 rounded-lg border border-slate-200 p-4">
+            <h2 className="text-base font-black">{selectedEvidenceEdge.label}</h2>
+            <p className="mt-2 text-sm text-slate-600">{String(selectedEvidenceEdge.data.explanation)}</p>
+            <p className="mt-2 text-xs text-slate-500">{String(selectedEvidenceEdge.data.basis)}</p>
+            <a className="mt-2 inline-block text-sm text-blue-700 underline" href={String(selectedEvidenceEdge.data.sourceUrl)} target="_blank" rel="noreferrer">查看连线源码</a>
+          </section>
+        )}
         <div className="rounded-lg border border-slate-200 p-4"><div className="text-xs font-black uppercase text-slate-500">{selected.layer}</div><h2 className="mt-2 text-2xl font-black">{selected.title}</h2><p className="mt-3 text-sm font-medium leading-6 text-slate-600">{selected.summary}</p></div>
+        {selected.sourceUrl && <a className="mt-3 inline-block text-sm text-blue-700 underline" href={selected.sourceUrl} target="_blank" rel="noreferrer">查看节点源码</a>}
         <div className="mt-5 rounded-lg border border-slate-200 p-4"><div className="text-sm font-black">当前视图</div><p className="mt-2 text-sm font-semibold leading-6 text-slate-600">{activeView.description}</p><p className="mt-2 text-xs font-bold text-slate-500">布局作用域：{layoutScope === 'global' ? '全局同步位置' : '独立视图位置'}；隐藏节点：{hiddenIds.length}</p></div>
         <div className="mt-5 text-sm font-black">示例</div><div className="mt-2 space-y-2">{selected.examples.map((example) => <div key={example} className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold">{example}</div>)}</div>
       </aside>

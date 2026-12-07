@@ -1,0 +1,78 @@
+{
+  "id": "analysis-artifact-path",
+  "question": "生成结果交给下游时，应继续读固定路径，还是统一使用返回路径？",
+  "context": "CodeBoarding 的本地 CLI 和 GitHub Action 走不同的产物路径。评审目标是收拢这段契约，同时保留渲染、回滚和旧基线行为。",
+  "source": {
+    "url": "https://github.com/CodeBoarding/CodeBoarding",
+    "commit": "3d0a545c42a0293e055208c901d6181429daddd4"
+  },
+  "grower_node": "core_transform",
+  "scope": [
+    "codeboarding_cli/main.py",
+    "codeboarding_cli/commands/full_analysis.py",
+    "codeboarding_cli/github_action.py",
+    "codeboarding_workflows/analysis.py",
+    "tests/codeboarding_cli/test_main.py",
+    "tests/codeboarding_cli/test_github_action.py",
+    "tests/codeboarding_workflows/test_analysis.py"
+  ],
+  "out_of_scope": [
+    "新增服务或健康检查端点。",
+    "改变 analysis.json 格式、缓存策略或模型配置。",
+    "移除外部旧读者依赖的固定路径。"
+  ],
+  "evidence": [
+    {"id":"cli", "claim":"本地 CLI 在请求渲染且固定位置文件存在时调用渲染器。", "path":"codeboarding_cli/main.py", "start":93, "end":112},
+    {"id":"full", "claim":"本地 full 回调调用 run_full，后续提示使用已知输出目录下的文件。", "path":"codeboarding_cli/commands/full_analysis.py", "start":93, "end":127},
+    {"id":"action", "claim":"Action 把工作流返回的 analysis_path 交给所选的导出函数。", "path":"codeboarding_cli/github_action.py", "start":125, "end":149},
+    {"id":"snapshot", "claim":"全量工作流先快照，异常时恢复主文件并重抛。", "path":"codeboarding_workflows/analysis.py", "start":73, "end":99},
+    {"id":"baseline", "claim":"Action 路线遇到坏基线会回退，正常基线使用增量方法。", "path":"codeboarding_workflows/analysis.py", "start":225, "end":289}
+  ],
+  "criteria": [
+    {"id":"compatibility", "label":"兼容已有调用方"},
+    {"id":"scope", "label":"实施范围"},
+    {"id":"failure", "label":"失败恢复"}
+  ],
+  "requirements": [
+    {"id":"cli-render", "title":"保持本地 CLI 可选导出", "when":"本地 full 成功，分别带与不带渲染选项。", "then":"仅在请求渲染时消费指定分析文件，现有固定路径仍可读取。", "test":"在 CLI 测试中覆盖有渲染和无渲染两个调用。", "evidence":["cli","full"]},
+    {"id":"action-render", "title":"保住 Action 返回路径", "when":"Action 选择 HTML 或 Markdown 导出。", "then":"渲染器收到工作流交回的 analysis_path。", "test":"让工作流替身返回可区分路径，断言每种导出接到同一路径。", "evidence":["action"]},
+    {"id":"rollback", "title":"失败恢复并传播异常", "when":"在进度写入后抛出异常，分别以已有 JSON 和尚无 JSON 开始。", "then":"恢复旧 JSON 或删除本轮残缺 JSON，并重抛原异常。", "test":"对两种起始状态做故障注入，核对文件和异常。", "evidence":["snapshot","baseline"]},
+    {"id":"legacy-baseline", "title":"保住旧基线与正常增量", "when":"基线缺失、不可读、没有组件或正常可用。", "then":"前三种回退全量，正常基线仍走增量。", "test":"以四种输入核对全量与增量生成器调用。", "evidence":["baseline"]}
+  ],
+  "options": [
+    {
+      "id":"fixed-path",
+      "title":"保留本地固定路径",
+      "summary":"保留两条现有路径契约，并用测试明确边界。",
+      "tradeoffs":{
+        "compatibility":"旧工具继续读原位置，Action 继续收返回路径。",
+        "scope":"主要补测试，变更面小，仍需维护两条约定。",
+        "failure":"原快照逻辑和主文件位置沿用。"
+      },
+      "rollback":"撤回新增的测试或注释即可，产物协议保持原位。",
+      "tasks":[
+        {"id":"verify-callers","title":"补齐本地 CLI 和 Action 的产物路径契约测试。","files":["tests/codeboarding_cli/test_main.py","tests/codeboarding_cli/test_github_action.py"],"requirements":["cli-render","action-render"]},
+        {"id":"verify-workflow","title":"补齐快照恢复与基线分支的回归用例。","files":["tests/codeboarding_workflows/test_analysis.py"],"requirements":["rollback","legacy-baseline"]}
+      ]
+    },
+    {
+      "id":"returned-path",
+      "title":"逐步统一使用返回路径",
+      "summary":"使本地请求显式传递生成结果，并给旧读者保留兼容路径。",
+      "tradeoffs":{
+        "compatibility":"Action 契约沿用，本地改为显式传递时保留旧位置和无渲染行为。",
+        "scope":"需要改本地 full 的返回传递及消费点，补两条下游读路径测试。",
+        "failure":"成功返回前仍由原快照事务处理失败，迁移期间不能先移走主文件。"
+      },
+      "rollback":"先恢复本地 CLI 的固定路径消费并保留已有产物位置。确认 Action 和基线回退仍走原分支。",
+      "tasks":[
+        {"id":"pass-local-result","title":"传递本地 full 的真实产物路径，验证可选渲染和旧位置兼容。","files":["codeboarding_cli/main.py","codeboarding_cli/commands/full_analysis.py","tests/codeboarding_cli/test_main.py"],"requirements":["cli-render"]},
+        {"id":"preserve-action","title":"验证 Action 的渲染入口继续使用工作流返回路径。","files":["tests/codeboarding_cli/test_github_action.py"],"requirements":["action-render"]},
+        {"id":"protect-baseline","title":"保持快照事务并补回归测试，覆盖失败恢复和四种基线输入。","files":["codeboarding_workflows/analysis.py","tests/codeboarding_workflows/test_analysis.py"],"requirements":["rollback","legacy-baseline"]}
+      ]
+    }
+  ],
+  "issues": [
+    {"id":"external-readers","question":"调查是否还有外部固定路径读取者。兼容期内保留原位置。","owner":"后续实施者","blocking":false,"status":"open"}
+  ]
+}

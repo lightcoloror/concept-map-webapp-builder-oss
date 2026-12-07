@@ -1,0 +1,45 @@
+{
+  "step": 4,
+  "topology": "pipeline",
+  "nodes": [
+    {
+      "id": "entry_input",
+      "label": "Local CLI and GitHub Action",
+      "status": "solid",
+      "type": "port",
+      "spec": "Resolve source and output directory; begin full analysis.",
+      "file_path": "",
+      "last_tag": ""
+    },
+    {
+      "id": "core_transform",
+      "label": "Analysis output-path contract",
+      "status": "solid",
+      "type": "port",
+      "spec": "fixed-path: Keep the fixed analysis.json path as the local CLI contract; Action keeps its returned path behavior.\nreturned-path: Pass the returned path across CLI and Action; preserve the fixed-path reader during migration.",
+      "file_path": "",
+      "last_tag": ""
+    },
+    {
+      "id": "final_output",
+      "label": "Optional rendering",
+      "status": "solid",
+      "type": "port",
+      "spec": "Render on success when requested.",
+      "file_path": "",
+      "last_tag": ""
+    }
+  ],
+  "edges": [
+    {
+      "from": "entry_input",
+      "to": "core_transform",
+      "contract": "output_dir"
+    },
+    {
+      "from": "core_transform",
+      "to": "final_output",
+      "contract": "analysis_path"
+    }
+  ]
+}

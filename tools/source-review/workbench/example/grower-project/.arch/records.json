@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "settings": {
+    "global_fact_char_limit": 3000
+  },
+  "facts": [
+    {
+      "id": "GT-01",
+      "scope": [
+        "core_transform"
+      ],
+      "text": "CLI_RENDER: Local full ignores the workflow return and reads the fixed analysis.json path for optional render.",
+      "constraint": "Optional render must keep working for old users.",
+      "source": "https://github.com/CodeBoarding/CodeBoarding/blob/3d0a545c42a0293e055208c901d6181429daddd4/codeboarding_cli/main.py#L93-L112",
+      "date": "2026-12-06",
+      "supersedes": [],
+      "detail": ""
+    },
+    {
+      "id": "GT-02",
+      "scope": [
+        "core_transform"
+      ],
+      "text": "ACTION_RETURN: GitHub Action passes the workflow's returned analysis_path to its optional renderer.",
+      "constraint": "Preserve the Action handoff.",
+      "source": "https://github.com/CodeBoarding/CodeBoarding/blob/3d0a545c42a0293e055208c901d6181429daddd4/codeboarding_cli/github_action.py#L132-L147",
+      "date": "2026-12-06",
+      "supersedes": [],
+      "detail": ""
+    },
+    {
+      "id": "GT-03",
+      "scope": [
+        "core_transform"
+      ],
+      "text": "ROLLBACK: Full and baseline workflows snapshot analysis.json and restore or remove it on an exception, then rethrow.",
+      "constraint": "Restore the prior JSON or remove the new JSON, and propagate the original error.",
+      "source": "https://github.com/CodeBoarding/CodeBoarding/blob/3d0a545c42a0293e055208c901d6181429daddd4/codeboarding_workflows/analysis.py#L268-L289",
+      "date": "2026-12-06",
+      "supersedes": [],
+      "detail": ""
+    },
+    {
+      "id": "GT-04",
+      "scope": [
+        "core_transform"
+      ],
+      "text": "LEGACY_BASELINE: Action falls back to full on an unreadable, missing or empty baseline.",
+      "constraint": "Keep those fallback semantics and exercise them in tests.",
+      "source": "https://github.com/CodeBoarding/CodeBoarding/blob/3d0a545c42a0293e055208c901d6181429daddd4/codeboarding_workflows/analysis.py#L225-L239",
+      "date": "2026-12-06",
+      "supersedes": [],
+      "detail": ""
+    }
+  ],
+  "graveyard": [
+    {
+      "id": "GY-01",
+      "node": "core_transform",
+      "scheme": "fixed-path",
+      "reason": "Fixture rejected option: leaves two path contracts during migration.",
+      "date": "2026-12-06",
+      "detail": ""
+    }
+  ],
+  "open_items": [
+    {
+      "id": "OI-01",
+      "scope": [
+        "core_transform"
+      ],
+      "question": "Keep the fixed analysis.json path or make downstream callers use the generator's returned path?",
+      "kind": "decision",
+      "owner": "user",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Fixture selection only: returned-path; retain fallback for old readers.",
+      "created": "2026-12-06",
+      "resolved_at": "2026-12-06"
+    },
+    {
+      "id": "OI-02",
+      "scope": [
+        "core_transform"
+      ],
+      "question": "Which old readers outside local CLI and Action depend on the fixed path?",
+      "kind": "research",
+      "owner": "agent",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-12-06",
+      "resolved_at": ""
+    }
+  ],
+  "legacy": []
+}

@@ -1,6 +1,17 @@
 # concept-map-webapp-builder-oss
 
-An open-source Agent Skill, React Flow frontend template, and UI interaction invariant specification for building **interactive concept maps, mind maps, workflow graphs, and evidence relationship maps**.
+One repository for **code analysis, architecture analysis, architecture decisions, and interactive graphs**. It includes a source collector, an architecture review workflow, a decision workbench, an Agent Skill, and a React Flow template.
+
+## 工具总入口
+
+| 想做什么 | 仓库入口 |
+| --- | --- |
+| **代码分析 · Code analysis** | [固定提交源码采集](tools/source-review/source-read/README.md)，定位 Python 文件、声明、导入和源码证据。 |
+| **架构分析 · Architecture analysis** | [架构分析与历史复盘](docs/architecture-analysis.md)，梳理仓库谱系、模块边界、运行链路和改动影响。 |
+| **架构决策 · Architecture decisions** | [架构决策工作台](tools/source-review/workbench/README.md)，对照证据和约束比较方案，生成 OpenSpec 交接包。 |
+| **互动图谱 · Interactive graphs** | [图谱模板快速开始](#quick-start-frontend-template)、[建图 Skill](SKILL.md)与[交互标准](docs/concept-map-interaction-standards.md)。 |
+
+可从 [CodeBoarding 公开样例](tools/source-review/examples/codeboarding/README.md) 跑通一条线。先核对固定提交的源码，再分析命令入口、输出和回退，最后查看同一案例的决策工作台和互动图。新增可复用的工具、文档或样例时，从这张表更新入口。
 
 ## What Is Included
 
@@ -20,6 +31,8 @@ cd assets/frontend-template
 npm install
 npm run dev
 ```
+
+Open the address printed by Vite and choose **查看代码架构样例**, or append `?example=codeboarding` to the home URL. Select a node or edge to see the explanation and open the pinned source lines.
 
 ## Layout Quality Checks
 

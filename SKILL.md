@@ -203,6 +203,8 @@ Use these stricter rules when the map is a system map, code graph, tool map, wor
 
 ## Evidence-To-Graph Intake Pipeline
 
+For a repository study, start with the [code evidence collector](tools/source-review/source-read/README.md) and [architecture analysis guide](docs/architecture-analysis.md). Use the [decision workbench](tools/source-review/workbench/README.md) for a proposed change. The [CodeBoarding example](tools/source-review/examples/codeboarding/README.md) connects those outputs to the interactive frontend.
+
 Apply these rules when a maintained workbench receives generated repository, tool, workflow, or evidence-map data rather than only bundled static graph files.
 
 - Separate collection evidence from the visualization model. Emit a versioned evidence bundle containing target identity, source status, collector identity, commands/locations, verified/inferred/unavailable states, warnings, and side effects before generating nodes and edges.
