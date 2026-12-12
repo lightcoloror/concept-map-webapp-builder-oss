@@ -56,24 +56,34 @@ const example = new URLSearchParams(window.location.search).get('example');
 const isCodeBoardingExample = example === 'codeboarding';
 const isLibrary = example === 'library';
 const groupNames = isLibrary ? library.groups : isCodeBoardingExample ? ['入口与调度', '分析与回退', '产物与导出'] : ['目标', '协作', '执行'];
-const matches = discover(library.excerpts, library.rules);
+function loadMatches() {
+  if (!isLibrary) return { matches: [] };
+  try {
+    return { matches: discover(library.excerpts, library.rules) };
+  } catch (err) {
+    return { matches: [], error: err instanceof Error ? err.message : '请检查材料和规则' };
+  }
+}
+const { matches, error: libraryError } = loadMatches();
+const entrance = matches.find(m => m.ruleId === 'gate');
 const sourceRoot = `https://github.com/CodeBoarding/CodeBoarding/blob/${codeboarding.commit}/`;
+const legacyCodeKey = `concept-map-webapp-builder:v3:codeboarding:${codeboarding.commit}`;
 const workbenchStateKey = isLibrary ? `concept-map-webapp-builder:v3:${library.id}` : isCodeBoardingExample
-  ? `concept-map-webapp-builder:v3:codeboarding:${codeboarding.commit}`
+  ? `${legacyCodeKey}:layout-2`
   : 'concept-map-webapp-builder:v3:workbench-state';
 const nodeBox = isLibrary ? { width: 256, height: 144, gap: 32 } : { width: 280, height: 190, gap: 72 };
 const noHiddenNodes: string[] = [];
 
 const views: Array<{ id: ViewId; label: string; description: string }> = isLibrary ? [
   { id: 'global', label: '全部线索', description: '比较夜读留言和馆内规定。' },
-  { id: 'workflow', label: '入口对照', description: '只核对入口时段。' },
+  ...(entrance ? [{ id: 'workflow' as const, label: '入口对照', description: '只核对入口时段。' }] : []),
 ] : [
   { id: 'global', label: '全局图', description: '所有节点共享的默认空间。' },
   { id: 'workflow', label: '流程图', description: '示例独立视图，可保存自己的节点位置。' },
 ];
 
 const viewNodeIds: Record<ViewId, string[]> = isLibrary ? {
-  global: library.excerpts.map(e => e.id), workflow: [matches[0].source, matches[0].target],
+  global: libraryError ? [] : library.excerpts.map(e => e.id), workflow: entrance ? [entrance.source, entrance.target] : [],
 } : isCodeBoardingExample ? codeboarding.views : {
   global: ['human-intent', 'agent', 'tool'],
   workflow: ['human-intent', 'agent', 'tool'],
@@ -95,7 +105,7 @@ const fallbackStep = 0.24; // Keep the long return line clear of the generator's
 const examplePositions = new Map(codeboarding.ranks.flatMap((ids, rank) =>
   ids.map((id, row) => [id, { x: rank * 536, y: row * 406 }] as const),
 ));
-const initialNodes: ConceptNode[] = isLibrary ? library.excerpts.map((e, i) => {
+const initialNodes: ConceptNode[] = libraryError ? [] : isLibrary ? library.excerpts.map((e, i) => {
   const item = node(e.id, i % 3 * 330, Math.floor(i / 3) * 268, e.source, e.label, e.summary, [e.analogy, e.gap]);
   return { ...item, data: { ...item.data, excerpt: e } };
 }) : isCodeBoardingExample ? codeboarding.nodes.map(
@@ -165,7 +175,8 @@ function emptyWorkbenchState(): WorkbenchState {
 function loadWorkbenchState(): WorkbenchState {
   if (typeof window === 'undefined') return emptyWorkbenchState();
   try {
-    const raw = window.localStorage.getItem(workbenchStateKey);
+    const saved = window.localStorage.getItem(workbenchStateKey);
+    const raw = saved ?? (isCodeBoardingExample ? window.localStorage.getItem(legacyCodeKey) : null);
     if (!raw) return emptyWorkbenchState();
     const parsed = JSON.parse(raw) as WorkbenchState;
     if (parsed.version !== 3) return emptyWorkbenchState();
@@ -174,12 +185,14 @@ function loadWorkbenchState(): WorkbenchState {
     const clean = (positions?: SavedPositions) => Object.fromEntries(Object.entries(positions ?? {})
       .filter(([id, p]) => ids.has(id) && Number.isFinite(p?.x) && Number.isFinite(p?.y)));
     const result = { ...emptyWorkbenchState(), history, showAllLabels: parsed.showAllLabels === true };
-    result.globalPositions = clean(parsed.globalPositions);
+    // The old, tighter code graph has different routing. Keep its review and hidden IDs
+    // but leave the original coordinates in the old key for users of the previous version.
+    if (saved) result.globalPositions = clean(parsed.globalPositions);
     for (const { id } of views) {
       const hidden = parsed.hiddenNodeIdsByView?.[id];
       const valid = viewNodeIds[id].filter(n => Array.isArray(hidden) && hidden.includes(n));
       result.hiddenNodeIdsByView[id] = valid.length < viewNodeIds[id].length ? valid : [];
-      result.viewPositions[id] = clean(parsed.viewPositions?.[id]);
+      if (saved) result.viewPositions[id] = clean(parsed.viewPositions?.[id]);
     }
     return result;
   } catch {
@@ -394,6 +407,16 @@ function SourceExcerpt({ excerpt }: { excerpt: Excerpt }) {
 }
 
 export default function App() {
+  // Avoid mounting the workbench or overwriting a saved review when the fixture is invalid.
+  if (libraryError) return <main className="p-6">
+    <h1>无法读取夜读入馆样例</h1>
+    <p role="alert">library.json · {libraryError}</p>
+    <a className="underline" href="?">返回图谱模板</a>
+  </main>;
+  return <Workbench />;
+}
+
+function Workbench() {
   const [workbenchState, setWorkbenchState] = useState(loadWorkbenchState);
   const [viewId, setViewId] = useState<ViewId>('global');
   const [layoutScope, setLayoutScope] = useState<LayoutScope>('global');
@@ -407,7 +430,8 @@ export default function App() {
   const history = workbenchState.history ?? emptyHistory;
   const { groups, decisions } = history.current;
   const showAllLabels = workbenchState.showAllLabels ?? false;
-  const [selectedId, setSelectedId] = useState(initialNodes[0].id);
+  const [selectedId, setSelectedId] = useState(() =>
+    viewNodeIds.global.find(id => !workbenchState.hiddenNodeIdsByView.global?.includes(id)) ?? initialNodes[0].id);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [focusMode, setFocusMode] = useState(false);
@@ -683,7 +707,9 @@ export default function App() {
         </>}
         <h3>{isLibrary ? '跨来源发现' : '连线核对'} · {availableEdges.filter(e => decisions[e.id] !== 'confirmed').length} 条未确认</h3>
         {isLibrary && <p>用同一个词对照不同材料的标记行。共同词只能提供线索。</p>}
-        {!availableEdges.length && <p>当前没有可见连线，请恢复隐藏节点或切换视图。</p>}
+        {!availableEdges.length && <p>{isLibrary && !matches.length
+          ? '不同材料的标记行没有匹配到共同词，仍可查看原文并分组。'
+          : '当前没有可见连线，请恢复隐藏节点或切换视图。'}</p>}
         {availableEdges.map(e => <button className="entry" key={e.id} data-review={e.id}
           aria-pressed={e.id === selectedEdgeId} onClick={() => { clearFocus(); inspect(e.id, true); }}>
           <span>{e.label}</span><small>{decisions[e.id] ? decisionText[decisions[e.id]] : '待核对'}</small>

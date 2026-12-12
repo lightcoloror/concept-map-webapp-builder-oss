@@ -23,6 +23,8 @@ try {
   assert.equal(discover(excerpts.map(e => ({ ...e, title: 'one' })), rules).length, 0);
   assert.throws(() => discover([...excerpts, excerpts[0]], rules));
   assert.throws(() => discover([{ ...excerpts[0], line: 99 }], rules));
+  assert.throws(() => discover(excerpts, [{ ...rules[0], term: ' ' }]));
+  assert.throws(() => discover(excerpts, [...rules, rules[0]]));
   const id = pairs[0].id;
   const clean = value => restoreHistory(value, excerpts.map(e => e.id), pairs.map(e => e.id), groups);
   const start = clean({ current: { groups: { A1: 'unknown' }, decisions: { stale: 'confirmed' } } });

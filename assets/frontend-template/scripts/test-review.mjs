@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -118,6 +118,14 @@ try {
   await views.selectOption('global');
   await btn('隐藏节点').click();
   assert.equal(await node('A1').count(),0);
+  await page.reload();
+  await node('A2').waitFor();
+  assert.equal(await node('A1').count(), 0);
+  assert.equal(await page.locator('aside h2').textContent(), '忘带实体卡');
+  await page.keyboard.press('f');
+  assert.equal(await node('A2').evaluate(n => getComputedStyle(n).opacity), '1');
+  await page.keyboard.press('Escape');
+  report.hiddenSelectionRestored = true;
   await btn('恢复隐藏 1').click();
   await node('A1').waitFor();
   const shift = async (id, x, y) => {
@@ -150,8 +158,19 @@ try {
   await page.reload();
   await ready('A1');
   await geometry('laptop');
+  const legacyKey = 'concept-map-webapp-builder:v3:codeboarding:3d0a545c42a0293e055208c901d6181429daddd4';
+  await page.evaluate(key => localStorage.setItem(key, JSON.stringify({
+    version: 3, globalPositions: { local: { x: 410, y: 0 } },
+    history: { current: { groups: { local: '分析与回退' } } },
+  })), legacyKey);
   await page.getByText('查看代码架构样例').click();
   await ready('entry');
+  const [oldCode, newCode] = await page.evaluate(key =>
+    [key, key + ':layout-2'].map(k => JSON.parse(localStorage.getItem(k))), legacyKey);
+  assert.equal(oldCode.globalPositions.local.x, 410);
+  assert.deepEqual(newCode.globalPositions, {});
+  assert.match(await node('local').innerText(), /分析与回退/);
+  report.layoutMigration = true;
   assert.equal(await page.locator('.react-flow__node').count(),7);
   const pinned = 'https://github.com/CodeBoarding/CodeBoarding/blob/3d0a545c42a0293e055208c901d6181429daddd4/';
   assert.equal(await page.getByText('查看节点源码').getAttribute('href'),pinned+'pyproject.toml#L119-L121');
@@ -171,6 +190,29 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.react-flow__edge-path').length === 5);
   await geometry('codeboardingWorkflow');
   assert.equal((await labels()).length,5);
+  // Simulate a valid collection with no cross-document pairs. Do not rewrite the fixture on disk.
+  const library = JSON.parse(await readFile(new URL('../src/examples/library.json', import.meta.url), 'utf8'));
+  library.id = 'no-pairs';
+  const fixtureRequest = url => url.origin === base && url.pathname === '/src/examples/library.json';
+  const serveFixture = route => route.fulfill({ contentType: 'application/javascript', body: 'export default ' + JSON.stringify(library) });
+  await page.route(fixtureRequest, serveFixture);
+  library.excerpts.forEach(e => { e.title = '同一份文档'; });
+  await page.goto(base+'/?example=library');
+  await page.getByText(/不同材料的标记行没有匹配/).waitFor();
+  assert.equal(await page.locator('.react-flow__node').count(), 6);
+  assert.equal(await views.locator('option').count(), 1);
+  assert.equal(await page.locator('[data-review]').count(), 0);
+  await page.getByLabel('移入分组').selectOption('服务时间');
+  assert.match(await node('A1').innerText(), /服务时间/);
+  library.excerpts[0].line = 999;
+  await page.reload();
+  await page.getByRole('alert').filter({ hasText:'请检查材料编号、出处和行号' }).waitFor();
+  assert.equal(await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('concept-map-webapp-builder:v3:no-pairs')).history.current.groups.A1), '服务时间');
+  await page.goto(base+'/?example=codeboarding');
+  await ready('entry');
+  await page.unroute(fixtureRequest, serveFixture);
+  report.noMatchesAndIsolation = true;
   await page.setViewportSize({ width:390,height:844 });
   await page.addInitScript(() => Object.defineProperty(window,'localStorage',{ get(){throw Error('disabled');} }));
   await page.goto(base+'/?example=library');

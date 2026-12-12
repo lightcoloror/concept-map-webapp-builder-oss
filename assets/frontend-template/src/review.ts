@@ -17,13 +17,16 @@ export const decisionText = { pending: '保留未确认', confirmed: '已确认'
 // An excerpt is grounded in one numbered line. Matching only proposes a comparison.
 export function discover(excerpts: Excerpt[], rules: typeof library.rules) {
   if (!excerpts.length || new Set(excerpts.map(e => e.id)).size !== excerpts.length ||
-      excerpts.some(e => !e.id || !e.title || !e.lines[e.line - 1]?.trim())) {
+      excerpts.some(e => !e.id?.trim() || !e.title?.trim() || !Number.isInteger(e.line) || !e.lines?.[e.line - 1]?.trim())) {
     throw new Error('请检查材料编号、出处和行号');
+  }
+  if (new Set(rules.map(r => r.id)).size !== rules.length || rules.some(r => !r.id?.trim() || !r.term?.trim())) {
+    throw new Error('请为每条规则填写唯一编号和非空共同词');
   }
   const matches = rules.flatMap(rule => {
     const hits = excerpts.filter(e => e.lines[e.line - 1].includes(rule.term));
     return hits.flatMap((a, i) => hits.slice(i + 1).filter(b => a.title !== b.title).map(b => ({
-      ...rule, id: [rule.id, a.id, b.id].map(encodeURIComponent).join(':'),
+      ...rule, ruleId: rule.id, id: [rule.id, a.id, b.id].map(encodeURIComponent).join(':'),
       source: a.id, target: b.id,
       basis: `共同词「${rule.term}」 · ${rule.gap}`,
     })));
