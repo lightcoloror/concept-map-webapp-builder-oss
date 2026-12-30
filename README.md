@@ -89,3 +89,15 @@ npm run check:light
 `check:light` 检查类型、布局、连线方向、复核状态和浏览器交互。测试使用临时本机服务，截图与 `results.json` 默认写到 `dist/review-test`，可用 `REVIEW_OUTPUT` 更换目录。只检查布局可运行 `npm run check:layout` 和 `npm run check:semantic-layout`。需要生产构建时运行 `npm run check:all`。
 
 <!-- 2026-12-12 10:34:50 +08:00 | Codex (GPT-6) | Cross-source review walkthrough and verification instructions. -->
+
+## 关于作者
+
+我是[阿灿](https://tuyujia.com.cn/acan/)，一个学了 8 年中医、现在做保险经纪、业余时间用 AI 做软件的人。
+
+如果你好奇我平时还折腾些什么，欢迎翻翻[我的开源工具箱](https://tuyujia.com.cn/acan/tools.html)。
+
+## About the Author
+
+I’m [Bingcan (Lucas) Huang](https://tuyujia.com.cn/acan/), an insurance broker with a background in Chinese medicine who builds software with AI in his spare time.
+
+You can also browse [my other tools](https://tuyujia.com.cn/acan/tools.html) or read [how I got here](https://tuyujia.com.cn/acan/cv/index.html).
